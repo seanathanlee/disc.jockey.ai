@@ -269,8 +269,10 @@ def main(argv=None):
         elif args.command == "learn":
             if args.audio.resolve() == args.references.resolve():
                 raise ValueError("Audio cannot be the reference file.")
+            resolved_path = str(args.audio.resolve())
+            validate_path_text(resolved_path)
             bpm, energy = analyze_audio(args.audio)
-            references.append({"path": str(args.audio.resolve()), "bpm": bpm, "energy": energy})
+            references.append({"path": resolved_path, "bpm": bpm, "energy": energy})
             with args.references.open("w", encoding="utf-8") as file:
                 json.dump(references, file, indent=2, allow_nan=False)
                 file.write("\n")
