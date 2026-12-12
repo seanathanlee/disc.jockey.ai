@@ -33,13 +33,26 @@ def load_references(path):
 def validate_reference(url, bpm, energy):
     if not isinstance(url, str):
         raise ValueError("Reference URL must be an http or https URL.")
+    if any(ord(char) < 32 or ord(char) == 127 for char in url):
+        raise ValueError("Reference URL must not contain control characters.")
     parsed = urlparse(url)
     if parsed.scheme not in ("http", "https") or not parsed.hostname:
         raise ValueError("Reference URL must be an http or https URL.")
+    validate_sound(bpm, energy)
+
+
+def validate_sound(bpm, energy):
     if isinstance(bpm, bool) or not isinstance(bpm, (int, float)) or not math.isfinite(bpm) or not 60 <= bpm <= 200:
         raise ValueError("BPM must be between 60 and 200.")
     if isinstance(energy, bool) or not isinstance(energy, (int, float)) or not math.isfinite(energy) or not 0 <= energy <= 1:
         raise ValueError("Energy must be between 0 and 1.")
+
+
+def recommend(references, bpm, energy):
+    """Rank manually described references by tempo, then energy distance."""
+    validate_sound(bpm, energy)
+    return sorted(references, key=lambda ref: (abs(ref["bpm"] - bpm),
+                                                abs(ref["energy"] - energy)))
 
 
 def profile(references):
@@ -100,6 +113,9 @@ def build_parser():
     add.add_argument("--bpm", type=float, required=True)
     add.add_argument("--energy", type=float, required=True, help="energy from 0 to 1")
     commands.add_parser("list", help="show saved references and their combined profile")
+    match = commands.add_parser("recommend", help="rank saved references near a tempo and energy")
+    match.add_argument("--bpm", type=float, required=True)
+    match.add_argument("--energy", type=float, required=True, help="energy from 0 to 1")
     generate = commands.add_parser("generate", help="synthesize an original WAV loop")
     generate.add_argument("output", type=Path)
     generate.add_argument("--bars", type=int, default=8, help="number of four-beat bars (1-64)")
@@ -124,6 +140,12 @@ def main(argv=None):
                 print(f'{ref["url"]}  BPM: {ref["bpm"]:g}  energy: {ref["energy"]:g}')
             bpm, energy = profile(references)
             print(f"Profile: {bpm} BPM, energy {energy:.2f} ({len(references)} references)")
+        elif args.command == "recommend":
+            matches = recommend(references, args.bpm, args.energy)
+            if not matches:
+                print("No references saved.")
+            for ref in matches:
+                print(f'{ref["url"]}  BPM: {ref["bpm"]:g}  energy: {ref["energy"]:g}')
         else:
             if not 1 <= args.bars <= 64:
                 raise ValueError("Bars must be between 1 and 64.")
