@@ -168,6 +168,52 @@ def remix_audio(source, output, bpm, offset, seed):
                 result.writeframesraw(frames)
 
 
+def crossfade_audio(first, second, output, seconds):
+    if not math.isfinite(seconds) or not 0 < seconds <= 30:
+        raise ValueError("Crossfade duration must be greater than 0 and at most 30 seconds.")
+    with open_audio(first) as a, open_audio(second) as b:
+        channels, rate = a.getnchannels(), a.getframerate()
+        if (b.getnchannels(), b.getframerate()) != (channels, rate):
+            raise ValueError("Tracks must have the same sample rate and channel count.")
+        overlap = round(seconds * rate)
+        if overlap < 2 or overlap > min(a.getnframes(), b.getnframes()):
+            raise ValueError("Crossfade must be at least two frames and no longer than either track.")
+        with output.open("xb") as target, wave.open(target, "wb") as result:
+            result.setnchannels(channels)
+            result.setsampwidth(2)
+            result.setframerate(rate)
+            remaining = a.getnframes() - overlap
+            while remaining:
+                data = a.readframes(min(4096, remaining))
+                if not data or len(data) % (2 * channels):
+                    raise ValueError("Incomplete audio file.")
+                result.writeframesraw(data)
+                remaining -= len(data) // (2 * channels)
+            position = 0
+            while position < overlap:
+                count = min(4096, overlap - position)
+                a_data, b_data = a.readframes(count), b.readframes(count)
+                if len(a_data) != count * channels * 2 or len(b_data) != count * channels * 2:
+                    raise ValueError("Incomplete audio file.")
+                a_samples = struct.unpack("<" + "h" * (count * channels), a_data)
+                b_samples = struct.unpack("<" + "h" * (count * channels), b_data)
+                mixed = []
+                for i in range(count):
+                    ratio = (position + i) / (overlap - 1)
+                    for ch in range(channels):
+                        idx = i * channels + ch
+                        mixed.append(round(a_samples[idx] * (1 - ratio) + b_samples[idx] * ratio))
+                result.writeframesraw(struct.pack("<" + "h" * len(mixed), *mixed))
+                position += count
+            while True:
+                data = b.readframes(4096)
+                if not data:
+                    break
+                if len(data) % (2 * channels):
+                    raise ValueError("Incomplete audio file.")
+                result.writeframesraw(data)
+
+
 def render(output, bpm, energy, bars, seed):
     """Render a four-on-the-floor loop using only synthesized sounds."""
     rng = random.Random(seed)
@@ -232,6 +278,12 @@ def build_parser():
     remix.add_argument("--seed", type=int, default=0)
     remix.add_argument("--rights-confirmed", action="store_true", required=True,
                        help="confirm authorization to remix this audio")
+    blend = commands.add_parser("crossfade", help="render a linear transition between two WAVs")
+    blend.add_argument("first", type=Path)
+    blend.add_argument("second", type=Path)
+    blend.add_argument("output", type=Path)
+    blend.add_argument("--seconds", type=float, default=8)
+    blend.add_argument("--rights-confirmed", action="store_true", required=True)
     mixxx = commands.add_parser("mixxx", help="launch Mixxx with up to two local WAVs loaded")
     mixxx.add_argument("audio", nargs="+", type=Path)
     mixxx.add_argument("--rights-confirmed", action="store_true", required=True,
@@ -282,6 +334,11 @@ def main(argv=None):
                 raise ValueError("Output cannot be the audio or reference file.")
             remix_audio(args.audio, args.output, args.bpm, args.offset, args.seed)
             print(f"Remixed {args.audio} into {args.output}")
+        elif args.command == "crossfade":
+            if args.output.resolve() in (args.first.resolve(), args.second.resolve(), args.references.resolve()):
+                raise ValueError("Output cannot be an input or reference file.")
+            crossfade_audio(args.first, args.second, args.output, args.seconds)
+            print(f"Crossfaded tracks into {args.output}")
         elif args.command == "mixxx":
             if len(args.audio) > 2:
                 raise ValueError("Provide one or two tracks for Mixxx.")

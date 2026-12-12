@@ -166,6 +166,30 @@ class DJTests(unittest.TestCase):
                 self.assertEqual(dj.main(["--references", str(references), "mixxx",
                                           str(path), "--rights-confirmed"]), 1)
 
+    def test_crossfade_duration_and_rejections(self):
+        with tempfile.TemporaryDirectory() as directory:
+            first = Path(directory) / "first.wav"
+            second = Path(directory) / "second.wav"
+            output = Path(directory) / "mix.wav"
+            refs = Path(directory) / "refs.json"
+            self.make_audio(first, seconds=2)
+            self.make_audio(second, seconds=3)
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(dj.main(["--references", str(refs), "crossfade", str(first),
+                                          str(second), str(output), "--seconds", "1",
+                                          "--rights-confirmed"]), 0)
+            with wave.open(str(output), "rb") as audio:
+                self.assertEqual(audio.getnframes(), 4 * 8000)
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(dj.main(["--references", str(refs), "crossfade", str(first),
+                                          str(second), str(first), "--rights-confirmed"]), 1)
+                self.assertEqual(dj.main(["--references", str(refs), "crossfade", str(first),
+                                          str(second), str(output), "--seconds", "1",
+                                          "--rights-confirmed"]), 1)
+                self.assertEqual(dj.main(["--references", str(refs), "crossfade", str(first),
+                                          str(second), str(Path(directory) / "bad.wav"),
+                                          "--seconds", "4", "--rights-confirmed"]), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
