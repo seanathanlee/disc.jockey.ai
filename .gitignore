@@ -1,4 +1,5 @@
 __pycache__/
 dj_references.json
 *.wav
+*.rights.json
 dj_session/

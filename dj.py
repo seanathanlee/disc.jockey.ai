@@ -13,6 +13,8 @@ import wave
 from pathlib import Path
 from urllib.parse import urlparse
 
+import rights
+
 
 SAMPLE_RATE = 22050
 DEFAULT_REFERENCES = "dj_references.json"
@@ -321,6 +323,7 @@ def main(argv=None):
         elif args.command == "learn":
             if args.audio.resolve() == args.references.resolve():
                 raise ValueError("Audio cannot be the reference file.")
+            rights.check(args.audio, "analysis")
             resolved_path = str(args.audio.resolve())
             validate_path_text(resolved_path)
             bpm, energy = analyze_audio(args.audio)
@@ -332,11 +335,14 @@ def main(argv=None):
         elif args.command == "remix":
             if args.output.resolve() in (args.audio.resolve(), args.references.resolve()):
                 raise ValueError("Output cannot be the audio or reference file.")
+            rights.check(args.audio, "remix")
             remix_audio(args.audio, args.output, args.bpm, args.offset, args.seed)
             print(f"Remixed {args.audio} into {args.output}")
         elif args.command == "crossfade":
             if args.output.resolve() in (args.first.resolve(), args.second.resolve(), args.references.resolve()):
                 raise ValueError("Output cannot be an input or reference file.")
+            rights.check(args.first, "remix")
+            rights.check(args.second, "remix")
             crossfade_audio(args.first, args.second, args.output, args.seconds)
             print(f"Crossfaded tracks into {args.output}")
         elif args.command == "mixxx":

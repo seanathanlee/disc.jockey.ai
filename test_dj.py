@@ -10,9 +10,18 @@ from pathlib import Path
 from unittest import mock
 
 import dj
+import rights
 
 
 class DJTests(unittest.TestCase):
+    def record_audio(self, path):
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(rights.main(["record", str(path), "--source", "own",
+                                         "--license", "original", "--creator", "Test",
+                                         "--evidence", "Created for test",
+                                         "--use", "analysis", "--use", "remix",
+                                         "--rights-confirmed"]), 0)
+
     def make_audio(self, path, seconds=10, rate=8000):
         with wave.open(str(path), "wb") as audio:
             audio.setnchannels(1)
@@ -107,6 +116,7 @@ class DJTests(unittest.TestCase):
             output = Path(directory) / "remix.wav"
             references = Path(directory) / "references.json"
             self.make_audio(source)
+            self.record_audio(source)
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(dj.main(["--references", str(references), "learn",
                                           str(source), "--rights-confirmed"]), 0)
@@ -174,6 +184,8 @@ class DJTests(unittest.TestCase):
             refs = Path(directory) / "refs.json"
             self.make_audio(first, seconds=2)
             self.make_audio(second, seconds=3)
+            self.record_audio(first)
+            self.record_audio(second)
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(dj.main(["--references", str(refs), "crossfade", str(first),
                                           str(second), str(output), "--seconds", "1",

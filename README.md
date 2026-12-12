@@ -38,6 +38,8 @@ only a starting point for a human DJ; all values are manually supplied.
 
 Use only files you are authorized to analyze and remix for your intended use.
 The confirmation flag records your assertion, **not** a license verification.
+Before `learn`, `remix`, or `crossfade`, create a provenance record for each
+input as described in [Source records and copyright-risk checks](#source-records-and-copyright-risk-checks).
 Input must be uncompressed 16-bit PCM WAV, mono or stereo, 8–96 kHz, at most
 10 minutes. Tempo analysis needs at least eight seconds and a clear beat.
 Compressed audio, streaming URLs and downloads are not supported.
@@ -131,8 +133,9 @@ their seeds differ. Generate batches with different descriptive prompts to make
 the ranking useful. This feedback stays local and **does not retrain** ACE-Step.
 It is a listening aid, not a quality or copyright guarantee.
 
-For a separate simple transition renderer, use authorized 16-bit PCM WAVs
-with matching sample rates and channel counts:
+For a separate simple transition renderer, record provenance for both inputs
+with the `remix` use, then use authorized 16-bit PCM WAVs with matching sample
+rates and channel counts:
 
 ```sh
 python3 dj.py crossfade first.wav second.wav transition.wav --seconds 8 --rights-confirmed
@@ -164,6 +167,58 @@ adapter**; use separate `--session` directories and record adapter name,
 version, and scale yourself. Avoid selecting an adapter merely because it
 memorizes training audio. This comparison and training are manual; neither is
 automated by the ratings. Spotify/YouTube links alone grant no training rights.
+
+## Source records and copyright-risk checks
+
+The local source policy for `learn`, `remix`, and `crossfade` accepts only
+user-asserted original works, generated or derived outputs, and individually reviewed
+CC0-1.0 or CC-BY-4.0 items from
+[Meta Open Sound](https://github.com/facebookincubator/Meta-open-sound) or
+[Freesound](https://freesound.org/). Check each item's actual terms and
+uploader provenance; not every item on a site is suitable. CC-BY requires
+attribution and other conditions. A source URL or declared license **does not
+prove rights**. Do not label third-party material as your own. For AI outputs,
+review the model, weights, adapter and applicable training data permissions
+separately. This policy does not cover or control external tools or ACE-Step
+training/generation, and it cannot verify their datasets or outputs.
+
+Create a sidecar for each local input, explicitly listing each use you have
+reviewed. For example, for an original work you own:
+
+```sh
+python3 rights.py record my-authorized-track.wav --source own --license original --creator "Your name" --evidence "Description of ownership and evidence" --use analysis --use remix --use distribution --rights-confirmed
+python3 rights.py check my-authorized-track.wav --use remix
+```
+
+For a Freesound item, use `--source freesound`, its individual canonical
+`--url https://freesound.org/people/USER/sounds/123/`, and its actual
+`--license CC0-1.0` or `--license CC-BY-4.0`; for Meta use `--source meta` and
+an item URL under `https://github.com/facebookincubator/Meta-open-sound/`.
+For a generated file, use `--source generated --license model-terms`, and
+identify the model, version, adapter, terms and review in `--evidence`.
+Record the relevant creator and attribution details. `--use` may be repeated
+for `analysis`, `remix`, `training`, or `distribution`; it is your assertion
+about that particular use, not a rights grant. Outputs of remixing/crossfading
+do not automatically inherit records: review the complete chain of inputs and
+permissions, and record their provenance separately before further use.
+For such outputs use `--source derived --license licensed-derivative`, and
+document the input records, changes and permissions in `--evidence`. Derived
+records do not recursively check the input records; review the chain yourself.
+
+The sidecar stores SHA-256, source details and your evidence; changing the audio
+invalidates it. The tool does not verify claims or retrieve license documents.
+`rights.py check FILE --use distribution --compare REFERENCE.wav` flags
+**identical file bytes only**, not recognizable melodies, copied excerpts,
+re-encodings, samples, or compositions; no match is not clearance. Review
+composition and recording rights, model terms and distributor requirements,
+and consult a qualified professional before release.
+
+WAVs, session data and sidecars are ignored by Git by default; no generated
+music is bundled. Store larger files outside the repository. If you choose to
+version a small, authorized output, review its rights and metadata first, then
+explicitly add the audio and its sidecar using `git add -f` and check your
+repository's file-size limits. Never commit private evidence or licensed audio
+whose terms prohibit redistribution.
 
 ## Learning and rights
 
@@ -270,5 +325,5 @@ data and a separate model and processing pipeline.
 ## Tests
 
 ```sh
-python3 -m unittest -v test_dj test_session
+python3 -m unittest -v test_dj test_session test_rights
 ```
