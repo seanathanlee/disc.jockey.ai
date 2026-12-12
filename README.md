@@ -19,6 +19,7 @@ Run these commands from this directory:
 python3 dj.py add "https://open.spotify.com/track/EXAMPLE" --bpm 126 --energy 0.8
 python3 dj.py add "https://www.youtube.com/watch?v=EXAMPLE" --bpm 128 --energy 0.7
 python3 dj.py list
+python3 dj.py recommend --bpm 127 --energy 0.8
 python3 dj.py generate my-loop.wav --bars 8 --seed 42
 ```
 
@@ -26,6 +27,11 @@ Replace the example links and values with your own. BPM must be 60–200 and
 energy must be 0–1. Use 1–64 four-beat bars; a seed makes the same profile
 reproducible. With no references, the default is 126 BPM and energy 0.7.
 Generation will not overwrite an existing output file.
+
+`recommend` ranks saved references by absolute BPM difference from the supplied
+tempo, then by energy difference when BPM distances tie. It does not analyze
+audio, check musical key, verify licensing, or operate a player. A ranking is
+only a starting point for a human DJ; all values are manually supplied.
 
 References are stored locally in `dj_references.json`; they are not sent to
 any service. Use `--references /path/to/profile.json` **before** the command
@@ -51,6 +57,48 @@ someone else's recording or composition, obtain the applicable permissions
 whose license permits your intended use. Rules vary by jurisdiction; consult
 the linked article and a qualified professional for legal advice. Check the
 rights and terms for any software, samples, or distribution platform you use.
+
+### Remix and DJ rights: starting points
+
+These are general US-oriented research pointers, not legal advice. Requirements
+depend on the work, use, platform, and jurisdiction; even a private use is not
+automatically cleared.
+
+- A musical composition and a sound recording are distinct works, potentially
+  with different owners. Sampling a recording in a remix can require permission
+  for both; recreating a sound does not necessarily clear the composition.
+  See the US Copyright Office's [Circular 56A](https://www.copyright.gov/circs/circ56a.pdf)
+  and [Circular 14 on derivative works](https://www.copyright.gov/circs/circ14.pdf).
+- For a live set, verify what the venue's performance licenses actually cover.
+  Recording, releasing, livestreaming, or pairing music with video can involve
+  additional rights; a venue's performance license is not blanket remix or
+  distribution permission.
+- Streaming platforms may have their own rules and enforcement. For example,
+  [YouTube's copyright-claim guidance](https://support.google.com/youtube/answer/6013276)
+  describes claims that can block, track, or monetize a video. A lack of a
+  claim does not establish permission.
+- Fair use is case-specific, not a fixed number of seconds or a guarantee.
+  Consider the Copyright Office's [fair use guidance](https://www.copyright.gov/fair-use/)
+  and seek qualified advice for a particular project.
+
+These sources were located through web search; the Copyright Office pages could
+not be fetched directly in this environment. Verify current source material and
+the permissions for your specific use before relying on this summary.
+
+## Related projects
+
+- [dj-skills](https://github.com/tsirysndr/dj-skills) describes track
+  selection, preparation, and transitions for a continuous mix. It requires a
+  separate MCP-enabled Mixxx fork; it does not work with stock Mixxx. Its
+  preference for nearby tempos inspired this project's offline recommendation
+  command, independently implemented without copying code or instructions.
+- [SUB/WAVE](https://github.com/perminder-klair/subwave) describes an AI DJ
+  for internet radio, with local or hosted model options. It is a much larger
+  streaming system and is not included or security-reviewed here.
+
+No third-party tools, model endpoints, playback controls, or network access were
+added. Do not expose a DJ control interface or feed untrusted track metadata to
+an agent with tool access without a separate security review.
 
 ## Local or cloud?
 
