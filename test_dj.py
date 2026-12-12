@@ -1,6 +1,8 @@
 import contextlib
 import io
 import json
+import math
+import struct
 import tempfile
 import unittest
 import wave
@@ -10,6 +12,16 @@ import dj
 
 
 class DJTests(unittest.TestCase):
+    def make_audio(self, path, seconds=10, rate=8000):
+        with wave.open(str(path), "wb") as audio:
+            audio.setnchannels(1)
+            audio.setsampwidth(2)
+            audio.setframerate(rate)
+            samples = [round(16000 * math.exp(-(i % (rate // 2)) / 250)
+                             * math.sin(2 * math.pi * 100 * i / rate))
+                       for i in range(rate * seconds)]
+            audio.writeframes(struct.pack("<" + "h" * len(samples), *samples))
+
     def test_reference_profile_and_original_wav(self):
         with tempfile.TemporaryDirectory() as directory:
             references = Path(directory) / "references.json"
@@ -87,6 +99,55 @@ class DJTests(unittest.TestCase):
                                          "bpm": 126, "energy": 0.5}]))
             self.assertEqual(dj.main(["--references", str(path), "recommend",
                                       "--bpm", "126", "--energy", "0.5"]), 1)
+
+    def test_learn_and_remix(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "source.wav"
+            output = Path(directory) / "remix.wav"
+            references = Path(directory) / "references.json"
+            self.make_audio(source)
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(dj.main(["--references", str(references), "learn",
+                                          str(source), "--rights-confirmed"]), 0)
+                self.assertEqual(dj.main(["--references", str(references), "list"]), 0)
+                self.assertEqual(dj.main(["--references", str(references), "recommend",
+                                          "--bpm", "120", "--energy", "0.5"]), 0)
+                self.assertEqual(dj.main(["--references", str(references), "remix",
+                                          str(source), str(output), "--bpm", "120",
+                                          "--rights-confirmed"]), 0)
+            ref = dj.load_references(references)[0]
+            self.assertAlmostEqual(ref["bpm"], 120, delta=2)
+            self.assertGreater(ref["energy"], 0)
+            with wave.open(str(source), "rb") as original, wave.open(str(output), "rb") as remixed:
+                self.assertEqual(original.getparams(), remixed.getparams())
+                self.assertNotEqual(original.readframes(8000), remixed.readframes(8000))
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(dj.main(["--references", str(references), "remix",
+                                          str(source), str(source), "--bpm", "120",
+                                          "--rights-confirmed"]), 1)
+                self.assertEqual(dj.main(["--references", str(references), "remix",
+                                          str(source), str(output), "--bpm", "120",
+                                          "--rights-confirmed"]), 1)
+                with self.assertRaises(SystemExit):
+                    dj.main(["--references", str(references), "learn", str(source)])
+
+    def test_audio_rejects_silence_short_and_invalid_offset(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "audio.wav"
+            output = Path(directory) / "out.wav"
+            self.make_audio(path, seconds=1)
+            with self.assertRaises(ValueError):
+                dj.analyze_audio(path)
+            self.make_audio(path, seconds=10)
+            with self.assertRaises(ValueError):
+                dj.remix_audio(path, output, 120, float("nan"), 0)
+            with wave.open(str(path), "wb") as audio:
+                audio.setnchannels(1)
+                audio.setsampwidth(2)
+                audio.setframerate(8000)
+                audio.writeframes(bytes(8000 * 10 * 2))
+            with self.assertRaises(ValueError):
+                dj.analyze_audio(path)
 
 
 if __name__ == "__main__":
