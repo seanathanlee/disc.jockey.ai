@@ -7,6 +7,7 @@ import tempfile
 import unittest
 import wave
 from pathlib import Path
+from unittest import mock
 
 import dj
 
@@ -148,6 +149,22 @@ class DJTests(unittest.TestCase):
                 audio.writeframes(bytes(8000 * 10 * 2))
             with self.assertRaises(ValueError):
                 dj.analyze_audio(path)
+
+    def test_mixxx_launch_uses_absolute_paths_and_no_shell(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "track;not-a-command.wav"
+            self.make_audio(path, seconds=1)
+            references = Path(directory) / "references.json"
+            with mock.patch("dj.shutil.which", return_value="/usr/bin/mixxx"), \
+                    mock.patch("dj.subprocess.Popen") as launch, \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(dj.main(["--references", str(references), "mixxx",
+                                          str(path), "--rights-confirmed"]), 0)
+            launch.assert_called_once_with(["/usr/bin/mixxx", str(path.resolve())],
+                                           stdin=dj.subprocess.DEVNULL, close_fds=True)
+            with mock.patch("dj.shutil.which", return_value=None), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(dj.main(["--references", str(references), "mixxx",
+                                          str(path), "--rights-confirmed"]), 1)
 
 
 if __name__ == "__main__":

@@ -5,7 +5,9 @@ import argparse
 import json
 import math
 import random
+import shutil
 import struct
+import subprocess
 import sys
 import wave
 from pathlib import Path
@@ -175,7 +177,7 @@ def render(output, bpm, energy, bars, seed):
     roots = (55.0, 65.41, 49.0, 61.74)
     previous_step = -1
     noise = 0.0
-    with wave.open(str(output), "wb") as file:
+    with output.open("xb") as target, wave.open(target, "wb") as file:
         file.setnchannels(1)
         file.setsampwidth(2)
         file.setframerate(SAMPLE_RATE)
@@ -230,6 +232,10 @@ def build_parser():
     remix.add_argument("--seed", type=int, default=0)
     remix.add_argument("--rights-confirmed", action="store_true", required=True,
                        help="confirm authorization to remix this audio")
+    mixxx = commands.add_parser("mixxx", help="launch Mixxx with up to two local WAVs loaded")
+    mixxx.add_argument("audio", nargs="+", type=Path)
+    mixxx.add_argument("--rights-confirmed", action="store_true", required=True,
+                       help="confirm authorization to use this audio")
     generate = commands.add_parser("generate", help="synthesize an original WAV loop")
     generate.add_argument("output", type=Path)
     generate.add_argument("--bars", type=int, default=8, help="number of four-beat bars (1-64)")
@@ -274,6 +280,18 @@ def main(argv=None):
                 raise ValueError("Output cannot be the audio or reference file.")
             remix_audio(args.audio, args.output, args.bpm, args.offset, args.seed)
             print(f"Remixed {args.audio} into {args.output}")
+        elif args.command == "mixxx":
+            if len(args.audio) > 2:
+                raise ValueError("Provide one or two tracks for Mixxx.")
+            for path in args.audio:
+                with open_audio(path):
+                    pass
+            executable = shutil.which("mixxx")
+            if executable is None:
+                raise ValueError("Mixxx executable not found on PATH; install Mixxx first.")
+            subprocess.Popen([executable] + [str(path.resolve()) for path in args.audio],
+                             stdin=subprocess.DEVNULL, close_fds=True)
+            print("Started Mixxx with tracks loaded; start playback in Mixxx.")
         elif args.command == "generate":
             if not 1 <= args.bars <= 64:
                 raise ValueError("Bars must be between 1 and 64.")
