@@ -4,9 +4,10 @@ A local-first DJ **prototype** that analyzes local audio, creates synthesized
 house-style loops and simple remixes, and loads WAVs into Mixxx. It uses Python's
 standard library; Python 3.8 or newer is required.
 
-This is not yet a trained generative AI model or autonomous DJ. Audio learning
-here means estimating BPM and loudness from local files and saving those values,
-not training a model or learning a song's structure. The generator uses average
+The built-in loop generator is not a trained model or autonomous DJ; optional
+ACE-Step integration below uses a separately installed pretrained model.
+The `learn` command estimates BPM and loudness from local files and saves those
+values; it does not train a model or learn a song's structure. The generator uses average
 reference BPM and energy to guide a synthesized drum and bass pattern. It never
 fetches links or downloads audio. John Summit, Two Friends, and Zedd are
 favorite-artist context, not models to imitate.
@@ -81,6 +82,88 @@ References are stored locally in `dj_references.json`; they are not sent to
 any service. Use `--references /path/to/profile.json` **before** the command
 to select another profile. Avoid putting private links or credentials in it.
 WAVs can also be opened in [Audacity](https://www.audacityteam.org/) for editing.
+
+## ACE-Step candidates and feedback
+
+This is an optional integration with a **separately installed** local
+[ACE-Step 1.5](https://github.com/ace-step/ACE-Step-1.5), not a bundled model.
+Follow its [installation](https://github.com/ace-step/ACE-Step-1.5/blob/main/docs/en/INSTALL.md)
+and [API](https://github.com/ace-step/ACE-Step-1.5/blob/main/docs/en/API.md)
+instructions, select a pretrained model, and start its API server on
+`127.0.0.1:8001`. The first run may download model weights. Check the model
+card and terms separately for your use; model licenses and hardware
+requirements differ from the code's license. See the upstream
+[GPU guide](https://github.com/ace-step/ACE-Step-1.5/blob/main/docs/en/GPU_COMPATIBILITY.md).
+
+Keep the ACE-Step server bound to localhost: it has sensitive file and training
+operations and may not require authentication by default. This client only
+connects to `127.0.0.1`, never follows redirects, and does not support API keys;
+use it only on a trusted local machine with an appropriately secured server.
+It sends the prompt to that server; do not include private information.
+
+```sh
+python3 session.py generate --prompt "instrumental house, bright piano, energetic groove" --count 3 --duration 30 --seed 42
+python3 session.py rank
+```
+
+The command saves WAV files and `session.json` locally under `dj_session/`,
+with task IDs, prompt, seed and returned model name. Use `--session PATH`
+before the subcommand for a different directory and `--port` after `generate`
+for a different **local** port. Generation can take time and needs ACE-Step
+running; `--timeout` sets the per-candidate wait in seconds. If a batch fails,
+previously saved candidates remain. Server output, model version, and
+hardware determine reproducibility; a seed alone does not guarantee it.
+
+Listen to the files in Mixxx (or any player) and use the ID printed during
+generation to rate each candidate:
+
+```sh
+python3 dj.py mixxx dj_session/CANDIDATE-ID.wav --rights-confirmed
+python3 session.py rate CANDIDATE-ID --rating 5 --groove "driving" --energy "uplifting" --transitions "smooth" --sound "bright piano"
+python3 session.py rank
+```
+
+Ratings are 1–5; notes are optional. `rank` orders **unrated** candidates by a
+simple word-overlap similarity between their prompts and the prompts/notes of
+rated candidates, weighted by rating (3 is neutral). It does not listen to
+audio or understand negation; candidates with identical prompts tie even when
+their seeds differ. Generate batches with different descriptive prompts to make
+the ranking useful. This feedback stays local and **does not retrain** ACE-Step.
+It is a listening aid, not a quality or copyright guarantee.
+
+For a separate simple transition renderer, use authorized 16-bit PCM WAVs
+with matching sample rates and channel counts:
+
+```sh
+python3 dj.py crossfade first.wav second.wav transition.wav --seconds 8 --rights-confirmed
+```
+
+It renders a linear overlap, not beatmatching, key matching, or live control.
+You can instead mix the candidates manually in Mixxx. ACE-Step output formats
+vary; convert to compatible 16-bit PCM WAV if the Mixxx handoff or crossfade
+rejects a file.
+
+### Optional LoRA training and evaluation
+
+This repository does not run training or automatically apply an adapter.
+When you have sufficient material you own or are authorized to train on, keep
+complete tracks in disjoint training and held-out sets, then follow ACE-Step's
+[LoRA tutorial](https://github.com/ace-step/ACE-Step-1.5/blob/main/docs/en/LoRA_Training_Tutorial.md):
+prepare and review captions, scan and preprocess the training set in its
+dataset builder, train and export an adapter, and load it using ACE-Step.
+The upstream tutorial lists 16 GB VRAM as generally sufficient for training
+and recommends 20 GB or more; actual requirements vary with settings and
+duration. A cloud GPU is optional; protect data and check costs and terms.
+
+For an honest comparison, generate base and adapter candidates with the same
+held-out prompts and seeds, label the versions, listen blindly, and rate
+groove, energy, transitions, sound and similarity to training recordings.
+Keep the original model and adapter versions distinct. The `session.py`
+metadata records the returned base model but **does not identify the active
+adapter**; use separate `--session` directories and record adapter name,
+version, and scale yourself. Avoid selecting an adapter merely because it
+memorizes training audio. This comparison and training are manual; neither is
+automated by the ratings. Spotify/YouTube links alone grant no training rights.
 
 ## Learning and rights
 
@@ -169,8 +252,8 @@ the permissions for your specific use before relying on this summary.
 
 These are research references, not integrated dependencies or security reviews.
 Check each project's current code, model, and dependency licenses separately.
-No third-party source code, model endpoints, network access, or remote control
-interface was added. Do not expose a DJ control interface or feed untrusted
+No third-party source code or remote control interface is bundled. The optional
+ACE-Step client uses only the local API described above. Do not expose a DJ control interface or feed untrusted
 track metadata to an agent with tool access without a separate security review.
 This README is context for a human or future agent; there is no LLM agent
 automatically reading it or applying these sources.
@@ -187,5 +270,5 @@ data and a separate model and processing pipeline.
 ## Tests
 
 ```sh
-python3 -m unittest -v test_dj
+python3 -m unittest -v test_dj test_session
 ```

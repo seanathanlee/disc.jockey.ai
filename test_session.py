@@ -2,7 +2,9 @@ import contextlib
 import io
 import json
 import tempfile
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest import mock
 
@@ -10,6 +12,48 @@ import session
 
 
 class SessionTests(unittest.TestCase):
+    def test_local_http_protocol(self):
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_POST(self):
+                length = int(self.headers["Content-Length"])
+                request = json.loads(self.rfile.read(length))
+                if self.path == "/release_task":
+                    data = {"task_id": "test-job"}
+                else:
+                    self.assert_task(request)
+                    data = [{"task_id": "test-job", "status": 1,
+                             "result": json.dumps([{"file": "/v1/audio?path=file",
+                                                     "dit_model": "local"}])}]
+                body = json.dumps({"code": 200, "error": None, "data": data}).encode()
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(body)
+
+            def assert_task(self, request):
+                if request != {"task_id_list": ["test-job"]}:
+                    raise ValueError("Wrong task query")
+
+            def do_GET(self):
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b"RIFF1234WAVEdata")
+
+        with HTTPServer(("127.0.0.1", 0), Handler) as server, tempfile.TemporaryDirectory() as temp:
+            thread = threading.Thread(target=server.serve_forever)
+            thread.start()
+            try:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(session.main(["--session", temp, "generate", "--port",
+                                                   str(server.server_port), "--prompt", "house",
+                                                   "--count", "1"]), 0)
+                self.assertEqual(session.load_session(Path(temp))["candidates"][0]["id"], "test-job")
+            finally:
+                server.shutdown()
+                thread.join()
+
     def test_generate_rate_and_rank(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
